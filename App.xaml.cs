@@ -31,7 +31,6 @@ public partial class App : System.Windows.Application
         var settings = AppSettings.Load();
         _controller = new EdgeScrollController(settings);
         _listener = new TouchpadListener();
-        _listener.ReadShape = () => settings.ShapeMode || settings.ShapeLearning.InStudio;
         _listener.ContactsReceived += (contacts, count, device, supportsShape) =>
         {
             _controller.OnContacts(contacts, count, device, supportsShape);

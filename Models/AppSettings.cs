@@ -15,38 +15,24 @@ public class AppSettings : INotifyPropertyChanged, System.Text.Json.Serializatio
     private bool _loading;
     void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing() => _loading = true;
     void System.Text.Json.Serialization.IJsonOnDeserialized.OnDeserialized() => _loading = false;
-    private bool _shapeMode;
-    public bool ShapeMode { get => _shapeMode; set => Set(ref _shapeMode, value); }
-    public ShapeProfile[] ShapeProfiles { get; set; } = [];
-    [System.Text.Json.Serialization.JsonIgnore]
-    public ShapeLearning ShapeLearning { get; } = new();
-    private bool _wholePad = true;
+    // Read the previous layout once when upgrading a pre-map settings file.
+    public bool WholePad { get; set; } = true;
     private int _angleDegrees = 35;
     private int _pointerTopHeight = 88;
     private int _pointerBottomHeight = 24;
-    public bool WholePad
-    {
-        get => _wholePad;
-        set
-        {
-            if (value == _wholePad) return;
-            Set(ref _wholePad, value);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EdgeOnly)));
-        }
-    }
-
+    public string? ZoneMap { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool EdgeOnly
+    public bool EditingMap { get; set; }
+
+    public void EnsureZoneMap()
     {
-        get => !WholePad;
-        set { if (value) WholePad = false; }
+        if (!PadZones.Valid(ZoneMap)) ZoneMap = PadZones.FromPrevious(this);
     }
     public int AngleDegrees { get => _angleDegrees; set => Set(ref _angleDegrees, Math.Clamp(value, 5, 60)); }
 
     public int PointerTopHeight { get => _pointerTopHeight; set => Set(ref _pointerTopHeight, Math.Clamp(value, 0, 200)); }
     public int PointerBottomHeight { get => _pointerBottomHeight; set => Set(ref _pointerBottomHeight, Math.Clamp(value, 0, 200)); }
 
-    private bool _edgeScrollEnabled = true;
     private bool _leftEdgeEnabled = true;
     private bool _rightEdgeEnabled = true;
     private int _rightEdgeWidthPct = 10;
@@ -66,7 +52,6 @@ public class AppSettings : INotifyPropertyChanged, System.Text.Json.Serializatio
     private bool _inertiaEnabled = true;
     private int _inertiaStrength = 5;
 
-    public bool EdgeScrollEnabled                  { get => _edgeScrollEnabled;                set => Set(ref _edgeScrollEnabled, value); }
     public bool LeftEdgeEnabled { get => _leftEdgeEnabled; set => Set(ref _leftEdgeEnabled, value); }
     public bool RightEdgeEnabled                   { get => _rightEdgeEnabled;                 set => Set(ref _rightEdgeEnabled, value); }
     public int  RightEdgeWidthPct                  { get => _rightEdgeWidthPct;                set => Set(ref _rightEdgeWidthPct, Math.Clamp(value, 5, 30)); }
@@ -103,11 +88,15 @@ public class AppSettings : INotifyPropertyChanged, System.Text.Json.Serializatio
             if (File.Exists(SettingsPath))
             {
                 var json = File.ReadAllText(SettingsPath);
-                return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                settings.EnsureZoneMap();
+                return settings;
             }
         }
         catch { }
-        return new AppSettings();
+        var defaults = new AppSettings();
+        defaults.EnsureZoneMap();
+        return defaults;
     }
 
     public bool Save()
