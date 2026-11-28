@@ -26,6 +26,7 @@ Edge-scroll for Windows precision touchpads — swipe along the left, right, top
 - **Per-axis speed multiplier** — independent speed control for vertical and horizontal
 - **Invert scroll direction** — per axis
 - **Pointer-only areas**: the taskbar, desktop, non-client window frame, and adjustable strips at the top and bottom of each window client area (defaults: 88 and 24 DPI-scaled units). The rest accepts the configured scroll gesture, including nested chat and PDF panes. Content is selected by window geometry at touchdown without querying accessibility providers.
+- **Personal contact shapes** (optional): record six separate single-finger strokes per named pose in Settings. Map poses to pointing, vertical scrolling, or horizontal scrolling. This mode needs varying per-contact HID width and height. Profiles are stored per device. Ambiguous matches use pointer movement.
 - **Cursor lock** — optionally locks the pointer in place while scrolling so it doesn't drift
 - **Run at startup** — registers itself in `HKCU\...\Run` on request
 - **Lives in the system tray** — no taskbar entry, double-click or right-click → Settings to configure

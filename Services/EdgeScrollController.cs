@@ -13,6 +13,9 @@ public sealed class EdgeScrollController : IDisposable
     private int _trackedContactId = -1;
     private bool _wholePadGesture;
     private bool _directionConfirmed;
+    private bool _shapeGesture;
+    private ShapeAction? _shapeAction;
+    private string? _activeDevice;
     private bool _cursorLocked;
     private ScrollTarget? _target;
     private ScrollTarget? _inertiaTarget;
@@ -54,8 +57,19 @@ public sealed class EdgeScrollController : IDisposable
 
     public EdgeScrollController(AppSettings settings) => _settings = settings;
 
-    public void OnContacts(List<TouchContact> contacts, int reportedCount)
+    public void OnContacts(List<TouchContact> contacts, int reportedCount, string device = "", bool supportsShape = false)
     {
+        var learning = _settings.ShapeLearning;
+        if (learning.InStudio || _settings.ShapeMode)
+            _shapeAction = learning.Observe(contacts, reportedCount, device, supportsShape, _settings);
+        if (learning.InStudio || (_state != State.Idle && (_shapeGesture != _settings.ShapeMode ||
+            (_shapeGesture && _activeDevice != device))))
+        {
+            if (_state != State.Idle) ExitScroll();
+            StopInertia();
+            return;
+        }
+        _activeDevice = device;
         if (!_settings.EdgeScrollEnabled)
         {
             if (_state != State.Idle) ExitScroll();
@@ -68,12 +82,12 @@ public sealed class EdgeScrollController : IDisposable
 
         if (_state == State.Pointer && activeContacts.Any(c => c.ContactId == _trackedContactId)) return;
 
-        if (fingerCount > 1)
+        if (fingerCount > 1 || activeContacts.Count > 1)
         {
             if (_state != State.Idle) ExitScroll();
             // Touchpads emit phantom multi-touch reports within ~20 ms of a finger lifting.
             // Skip StopInertia for 50 ms so these artifacts don't cancel freshly-started inertia.
-            if (InertiaGraceElapsedMs() >= 50) StopInertia();
+            if (_settings.ShapeMode || InertiaGraceElapsedMs() >= 50) StopInertia();
             return;
         }
 
@@ -119,7 +133,8 @@ public sealed class EdgeScrollController : IDisposable
         bool inTopEdge = _settings.TopEdgeEnabled && contact.NormY <= _settings.TopEdgeHeightPct / 100.0;
         bool inBottomEdge = _settings.BottomEdgeEnabled && contact.NormY >= 1.0 - _settings.BottomEdgeHeightPct / 100.0;
 
-        _wholePadGesture = _settings.WholePad;
+        _shapeGesture = _settings.ShapeMode;
+        _wholePadGesture = _shapeGesture || _settings.WholePad;
         _trackedContactId = contact.ContactId;
         if (!_wholePadGesture && !inLeftEdge && !inRightEdge && !inTopEdge && !inBottomEdge)
         {
@@ -149,6 +164,20 @@ public sealed class EdgeScrollController : IDisposable
 
     private void ContinueScroll(TouchContact contact)
     {
+        if (_shapeGesture)
+        {
+            if (_shapeAction == null) return;
+            if (_shapeAction == ShapeAction.Pointer)
+            {
+                if (_cursorLocked) UnlockCursor();
+                _cursorLocked = false;
+                _state = State.Pointer;
+                return;
+            }
+            _directionConfirmed = true;
+            _isVertical = _shapeAction == ShapeAction.Vertical;
+            _usesHorizontalMotion = !_isVertical;
+        }
         // Until the first clear motion, the last coordinates are the touch-down point.
         if (!_directionConfirmed)
         {

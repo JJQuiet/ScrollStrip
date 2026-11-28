@@ -6,12 +6,20 @@ using Microsoft.Win32;
 
 namespace ScrollStrip;
 
-public class AppSettings : INotifyPropertyChanged
+public class AppSettings : INotifyPropertyChanged, System.Text.Json.Serialization.IJsonOnDeserializing, System.Text.Json.Serialization.IJsonOnDeserialized
 {
     private static readonly string SettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "ScrollStrip", "settings.json");
 
+    private bool _loading;
+    void System.Text.Json.Serialization.IJsonOnDeserializing.OnDeserializing() => _loading = true;
+    void System.Text.Json.Serialization.IJsonOnDeserialized.OnDeserialized() => _loading = false;
+    private bool _shapeMode;
+    public bool ShapeMode { get => _shapeMode; set => Set(ref _shapeMode, value); }
+    public ShapeProfile[] ShapeProfiles { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ShapeLearning ShapeLearning { get; } = new();
     private bool _wholePad = true;
     private int _angleDegrees = 35;
     private int _pointerTopHeight = 88;
@@ -72,7 +80,7 @@ public class AppSettings : INotifyPropertyChanged
     public double VerticalScrollSpeedMultiplier    { get => _verticalScrollSpeedMultiplier;    set => Set(ref _verticalScrollSpeedMultiplier, Math.Clamp(value, 0.5, 5.0)); }
     public double HorizontalScrollSpeedMultiplier  { get => _horizontalScrollSpeedMultiplier;  set => Set(ref _horizontalScrollSpeedMultiplier, Math.Clamp(value, 0.5, 5.0)); }
     public bool LockCursorDuringScroll             { get => _lockCursorDuringScroll;           set => Set(ref _lockCursorDuringScroll, value); }
-    public bool RunAtStartup                       { get => _runAtStartup;                     set { Set(ref _runAtStartup, value); ApplyStartup(value); } }
+    public bool RunAtStartup                       { get => _runAtStartup;                     set { Set(ref _runAtStartup, value); if (!_loading) ApplyStartup(value); } }
     public bool InvertVerticalScroll               { get => _invertVerticalScroll;             set => Set(ref _invertVerticalScroll, value); }
     public bool InvertHorizontalScroll             { get => _invertHorizontalScroll;           set => Set(ref _invertHorizontalScroll, value); }
     public bool InertiaEnabled                     { get => _inertiaEnabled;                   set => Set(ref _inertiaEnabled, value); }
@@ -85,7 +93,7 @@ public class AppSettings : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
-        Save();
+        if (!_loading) Save();
     }
 
     public static AppSettings Load()
@@ -102,14 +110,20 @@ public class AppSettings : INotifyPropertyChanged
         return new AppSettings();
     }
 
-    public void Save()
+    public bool Save()
     {
+        string temporary = SettingsPath + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temporary, SettingsPath, overwrite: true);
+            return true;
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     private static void ApplyStartup(bool enable)

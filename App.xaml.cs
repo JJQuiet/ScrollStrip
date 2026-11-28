@@ -31,10 +31,10 @@ public partial class App : System.Windows.Application
         var settings = AppSettings.Load();
         _controller = new EdgeScrollController(settings);
         _listener = new TouchpadListener();
-        _listener.ContactsReceived += (contacts, count) =>
+        _listener.ReadShape = () => settings.ShapeMode || settings.ShapeLearning.InStudio;
+        _listener.ContactsReceived += (contacts, count, device, supportsShape) =>
         {
-            // ContactsReceived fires on the message-loop thread.
-            _controller.OnContacts(contacts, count);
+            _controller.OnContacts(contacts, count, device, supportsShape);
         };
         _listener.Start();
         _trayIcon = new TrayIcon(settings);

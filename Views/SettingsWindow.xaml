@@ -37,7 +37,17 @@
         </DockPanel>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-                <GroupBox Header="滚动模式" Padding="10,5,10,8">
+                <GroupBox Header="接触形状（实验）" Padding="10,5,10,8" Margin="0,0,0,8">
+                    <StackPanel>
+                        <CheckBox Content="使用我录入的姿势" IsChecked="{Binding ShapeMode}"/>
+                        <Button Content="录入与试滑…" Click="OpenShapes" HorizontalAlignment="Left" Padding="10,3" Margin="0,3"/>
+                        <TextBlock TextWrapping="Wrap" Text="先录入移动和滚动姿势，再启用。识别不清时移动光标。"/>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="按方向或边缘滚动" Padding="10,5,10,8">
+                    <GroupBox.Style>
+                        <Style TargetType="GroupBox"><Style.Triggers><DataTrigger Binding="{Binding ShapeMode}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers></Style>
+                    </GroupBox.Style>
                     <StackPanel>
                         <WrapPanel>
                             <RadioButton Content="全触摸板" GroupName="ScrollMode" IsChecked="{Binding WholePad, Mode=TwoWay}"/>

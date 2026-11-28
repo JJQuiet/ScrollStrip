@@ -9,7 +9,8 @@ namespace ScrollStrip;
 /// </summary>
 public sealed class TouchpadListener : IDisposable
 {
-    public event Action<List<TouchContact>, int>? ContactsReceived;
+    public event Action<List<TouchContact>, int, string, bool>? ContactsReceived;
+    public Func<bool>? ReadShape { get; set; }
 
     private IntPtr _hwnd;
     private WndProcDelegate? _wndProcDelegate;
@@ -51,23 +52,17 @@ public sealed class TouchpadListener : IDisposable
         if (!RegisterRawInputDevices(rid, (uint)rid.Length, (uint)Marshal.SizeOf<RAWINPUTDEVICE>()))
             throw new InvalidOperationException($"RegisterRawInputDevices failed: {Marshal.GetLastWin32Error()}");
 
-        var thread = new Thread(MessageLoop) { IsBackground = true, Name = "ScrollStrip-MsgLoop" };
-        thread.Start();
-    }
-
-    private void MessageLoop()
-    {
-        while (GetMessage(out var msg, _hwnd, 0, 0) > 0)
-        {
-            TranslateMessage(ref msg);
-            DispatchMessage(ref msg);
-        }
+        // Created on WPF's dispatcher thread, which also owns the calibration UI.
     }
 
     private IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
-        if (msg == WM_INPUT)        { HandleRawInput(lParam); return IntPtr.Zero; }
-        if (msg == WM_INPUT_DEVICE_CHANGE) { _parsers.Clear(); return IntPtr.Zero; }
+        if (msg == WM_INPUT) HandleRawInput(lParam);
+        if (msg == WM_INPUT_DEVICE_CHANGE)
+        {
+            if (_parsers.Remove(lParam, out var removed)) removed.Dispose();
+            return IntPtr.Zero;
+        }
         return DefWindowProc(hwnd, msg, wParam, lParam);
     }
 
@@ -82,7 +77,7 @@ public sealed class TouchpadListener : IDisposable
         fixed (byte* p = buf)
         {
             uint read = GetRawInputData(lParam, RID_INPUT, (IntPtr)p, ref size, headerSize);
-            if (read != size) return;
+            if (read != size || read < headerSize + 8) return;
 
             var header = Marshal.PtrToStructure<RAWINPUTHEADER>((IntPtr)p);
             if (header.dwType != RIM_TYPEHID) return;
@@ -93,19 +88,20 @@ public sealed class TouchpadListener : IDisposable
             if (dwCount == 0 || dwSizeHid == 0) return;
 
             int dataOffset = rawhidOffset + 8;
-            if (dataOffset + dwSizeHid > size) return;
+            if ((ulong)dwSizeHid * dwCount > size - (uint)dataOffset) return;
 
             byte[] report = new byte[dwSizeHid];
-            Marshal.Copy((IntPtr)(p + dataOffset), report, 0, (int)dwSizeHid);
-
             var parser = GetOrCreateParser(header.hDevice);
             if (parser == null) return;
 
-            int contactCount = parser.GetContactCount(report);
-            var contacts = parser.Parse(report);
-
-            if (contacts.Count > 0 || contactCount >= 0)
-                ContactsReceived?.Invoke(contacts, contactCount);
+            for (uint i = 0; i < dwCount; i++)
+            {
+                Marshal.Copy((IntPtr)(p + dataOffset + i * dwSizeHid), report, 0, report.Length);
+                int contactCount = parser.GetContactCount(report);
+                var contacts = parser.Parse(report, ReadShape?.Invoke() == true);
+                if (contacts.Count > 0 || contactCount >= 0)
+                    ContactsReceived?.Invoke(contacts, contactCount, parser.DeviceKey, parser.SupportsShape);
+            }
         }
     }
 
@@ -131,26 +127,11 @@ public sealed class TouchpadListener : IDisposable
     {
         if (_hwnd != IntPtr.Zero)
         {
-            PostQuitMessage(0);
+            DestroyWindow(_hwnd);
             _hwnd = IntPtr.Zero;
         }
         foreach (var p in _parsers.Values) p.Dispose();
         _parsers.Clear();
         _wndProcDelegate = null;
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MSG
-    {
-        public IntPtr hwnd;
-        public uint message;
-        public IntPtr wParam, lParam;
-        public uint time;
-        public int ptX, ptY;
-    }
-
-    [DllImport("user32.dll")] private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint min, uint max);
-    [DllImport("user32.dll")] private static extern bool TranslateMessage(ref MSG lpMsg);
-    [DllImport("user32.dll")] private static extern IntPtr DispatchMessage(ref MSG lpMsg);
-    [DllImport("user32.dll")] private static extern void PostQuitMessage(int nExitCode);
 }

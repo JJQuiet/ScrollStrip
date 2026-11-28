@@ -3,7 +3,7 @@ using static ScrollStrip.NativeMethods;
 
 namespace ScrollStrip;
 
-public record TouchContact(int ContactId, double NormX, double NormY, bool TipDown, double WidthToHeight = 1);
+public record TouchContact(int ContactId, double NormX, double NormY, bool TipDown, double WidthToHeight = 1, uint Width = 0, uint Height = 0, bool Confident = true);
 
 /// <summary>
 /// Parses precision touchpad HID reports using preparsed data obtained
@@ -27,6 +27,28 @@ public sealed class HidContactParser : IDisposable
     // link collection → button usage (tip switch)
     private readonly HashSet<ushort> _tipCollections = new();
 
+    private readonly HashSet<ushort> _widthCollections = new(), _heightCollections = new(), _confidenceCollections = new();
+    public string DeviceKey { get; private set; } = "";
+    public bool SupportsShape { get; private set; }
+
+    [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", ExactSpelling = true)]
+    private static extern uint GetDeviceName(IntPtr device, uint command, IntPtr buffer, ref uint chars);
+
+    private static unsafe string DeviceIdentity(IntPtr device)
+    {
+        uint chars = 0;
+        GetDeviceName(device, RIDI_DEVICENAME, IntPtr.Zero, ref chars);
+        if (chars == 0 || chars > 8192) return "";
+        var buffer = new char[chars + 1];
+        fixed (char* data = buffer)
+        {
+            if (GetDeviceName(device, RIDI_DEVICENAME, (IntPtr)data, ref chars) == uint.MaxValue) return "";
+            var name = new string(data);
+            if (name.Length == 0) return "";
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)));
+        }
+    }
+
     public bool IsValid => _preparsedData != IntPtr.Zero;
 
     /// <summary>
@@ -48,7 +70,9 @@ public sealed class HidContactParser : IDisposable
         if (HidP_GetCaps(_preparsedData, out _caps) != HIDP_STATUS_SUCCESS)
         { Free(); return false; }
 
+        DeviceKey = DeviceIdentity(hDevice);
         BuildCollectionMaps();
+        SupportsShape = _fingerCollections.Keys.Any(k => _widthCollections.Contains(k) && _heightCollections.Contains(k));
         return _fingerCollections.Count > 0;
     }
 
@@ -56,6 +80,9 @@ public sealed class HidContactParser : IDisposable
     {
         _fingerCollections.Clear();
         _tipCollections.Clear();
+        _widthCollections.Clear();
+        _heightCollections.Clear();
+        _confidenceCollections.Clear();
 
         // Value caps → find which link collections have X and Y
         ushort numValueCaps = _caps.NumberInputValueCaps;
@@ -71,9 +98,15 @@ public sealed class HidContactParser : IDisposable
             if (!_fingerCollections.TryGetValue(vc.LinkCollection, out var lim))
                 lim = default;
 
-            if (vc.UsagePage == UP_GENERIC && vc.UsageMin == U_X)
+            bool Has(ushort usage) => vc.IsRange ? usage >= vc.UsageMin && usage <= vc.UsageMax : usage == vc.UsageMin;
+            if (vc.UsagePage == UP_DIGITIZER)
+            {
+                if (Has(0x48)) _widthCollections.Add(vc.LinkCollection);
+                if (Has(0x49)) _heightCollections.Add(vc.LinkCollection);
+            }
+            if (vc.UsagePage == UP_GENERIC && Has(U_X))
                 lim = (vc.LogicalMax, lim.yMax, AxisLength(vc), lim.height);
-            else if (vc.UsagePage == UP_GENERIC && vc.UsageMin == U_Y)
+            if (vc.UsagePage == UP_GENERIC && Has(U_Y))
                 lim = (lim.xMax, vc.LogicalMax, lim.width, AxisLength(vc));
 
             _fingerCollections[vc.LinkCollection] = lim;
@@ -96,8 +129,10 @@ public sealed class HidContactParser : IDisposable
 
         foreach (var bc in buttonCaps)
         {
-            if (bc.UsagePage == UP_DIGITIZER && bc.UsageMin == U_TIP)
-                _tipCollections.Add(bc.LinkCollection);
+            if (bc.UsagePage != UP_DIGITIZER) continue;
+            bool Has(ushort usage) => bc.IsRange ? usage >= bc.UsageMin && usage <= bc.UsageMax : usage == bc.UsageMin;
+            if (Has(U_TIP)) _tipCollections.Add(bc.LinkCollection);
+            if (Has(0x47)) _confidenceCollections.Add(bc.LinkCollection);
         }
     }
 
@@ -111,7 +146,7 @@ public sealed class HidContactParser : IDisposable
             * Math.Pow(10, exponent) * cap.LogicalMax / logicalSpan : 0;
     }
 
-    public List<TouchContact> Parse(byte[] report)
+    public List<TouchContact> Parse(byte[] report, bool readShape = false)
     {
         if (!IsValid || report.Length == 0 || _fingerCollections.Count == 0) return [];
 
@@ -138,6 +173,7 @@ public sealed class HidContactParser : IDisposable
 
                     // TipSwitch is a button — use HidP_GetUsages
                     bool tipDown = false;
+                    bool confident = !_confidenceCollections.Contains(col);
                     if (_tipCollections.Contains(col))
                     {
                         var usages = new ushort[8];
@@ -146,7 +182,10 @@ public sealed class HidContactParser : IDisposable
                             UP_DIGITIZER, col, usages, ref usageLen, _preparsedData, pRep, repLen);
                         if (r == HIDP_STATUS_SUCCESS)
                             for (int i = 0; i < (int)usageLen; i++)
-                                if (usages[i] == U_TIP) { tipDown = true; break; }
+                            {
+                                if (usages[i] == U_TIP) tipDown = true;
+                                if (usages[i] == 0x47) confident = true;
+                            }
                     }
                     else
                     {
@@ -154,12 +193,18 @@ public sealed class HidContactParser : IDisposable
                         tipDown = xVal != 0 || yVal != 0;
                     }
 
-                    if (!tipDown && xVal == 0 && yVal == 0) continue;
+                    if (!tipDown && xVal == 0 && yVal == 0 && !readShape) continue;
 
                     double normX = (double)xVal / limits.xMax;
                     double normY = (double)yVal / limits.yMax;
 
-                    contacts.Add(new TouchContact((int)contactId, normX, normY, tipDown, limits.width > 0 && limits.height > 0 ? limits.width / limits.height : (double)limits.xMax / limits.yMax));
+                    uint width = 0, height = 0;
+                    if (readShape && tipDown && confident && _widthCollections.Contains(col) && _heightCollections.Contains(col))
+                    {
+                        if (HidP_GetUsageValue(HIDP_REPORT_TYPE.HidP_Input, UP_DIGITIZER, col, 0x48, out width, _preparsedData, pRep, repLen) != HIDP_STATUS_SUCCESS) width = 0;
+                        if (HidP_GetUsageValue(HIDP_REPORT_TYPE.HidP_Input, UP_DIGITIZER, col, 0x49, out height, _preparsedData, pRep, repLen) != HIDP_STATUS_SUCCESS) height = 0;
+                    }
+                    contacts.Add(new TouchContact((int)contactId, normX, normY, tipDown, limits.width > 0 && limits.height > 0 ? limits.width / limits.height : (double)limits.xMax / limits.yMax, width, height, confident));
                 }
             }
         }
@@ -177,7 +222,7 @@ public sealed class HidContactParser : IDisposable
                 int r = HidP_GetUsageValue(HIDP_REPORT_TYPE.HidP_Input,
                     UP_DIGITIZER, 0, U_CONTACT_COUNT, out uint count,
                     _preparsedData, (IntPtr)p, (uint)report.Length);
-                return r == HIDP_STATUS_SUCCESS ? (int)count : 0;
+                return r == HIDP_STATUS_SUCCESS ? (int)count : -1;
             }
         }
     }
@@ -191,6 +236,9 @@ public sealed class HidContactParser : IDisposable
         }
         _fingerCollections.Clear();
         _tipCollections.Clear();
+        _widthCollections.Clear();
+        _heightCollections.Clear();
+        _confidenceCollections.Clear();
     }
 
     public void Dispose() => Free();
