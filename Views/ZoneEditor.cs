@@ -1,3 +1,4 @@
+using Brushes = System.Windows.Media.Brushes;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -31,8 +32,8 @@ public sealed class ZoneEditor : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        if (DataContext is not AppSettings settings || settings.ZoneMap == null) return;
-        var map = _preview ?? settings.ZoneMap;
+        var map = RecordedLayout ?? _preview ?? (DataContext as AppSettings)?.ZoneMap;
+        if (map == null) return;
         double w = ActualWidth / PadZones.Columns, h = ActualHeight / PadZones.Rows;
         for (int y = 0; y < PadZones.Rows; y++)
         for (int x = 0; x < PadZones.Columns; x++)
@@ -43,6 +44,8 @@ public sealed class ZoneEditor : FrameworkElement
             };
             dc.DrawRectangle(brush, GridPen, new Rect(x*w, y*h, w, h));
         }
+        if (Finger is Point finger)
+            dc.DrawEllipse(Brushes.White, new Pen(Brushes.Black, 2), new Point(finger.X * ActualWidth, finger.Y * ActualHeight), 4, 4);
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -85,6 +88,18 @@ public sealed class ZoneEditor : FrameworkElement
         InvalidateVisual();
         base.OnLostMouseCapture(e);
     }
+    internal string? RecordedLayout { get; set; }
+    internal Point? Finger { get; set; }
+
+    internal void ApplyRecording(string layout)
+    {
+        if (DataContext is not AppSettings settings || settings.ZoneMap == layout) return;
+        _undo.Push(settings.ZoneMap!);
+        settings.ZoneMap = layout;
+        Persist(settings);
+        InvalidateVisual();
+    }
+
     internal void Undo()
     {
         if (_drag || DataContext is not AppSettings settings || !_undo.TryPop(out var previous)) return;

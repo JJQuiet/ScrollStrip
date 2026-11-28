@@ -33,6 +33,7 @@ public partial class App : System.Windows.Application
         _listener = new TouchpadListener();
         _listener.ContactsReceived += (contacts, count, device, supportsShape) =>
         {
+            _trayIcon?.Observe(contacts, count);
             _controller.OnContacts(contacts, count, device, supportsShape);
         };
         _listener.Start();

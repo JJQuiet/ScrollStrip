@@ -35,6 +35,11 @@ public sealed class TrayIcon : IDisposable
         _notifyIcon.DoubleClick += (_, _) => OpenSettings();
     }
 
+    internal void Observe(List<TouchContact> contacts, int count)
+    {
+        if (_settingsWindow?.IsVisible == true) _settingsWindow.Observe(contacts, count);
+    }
+
     public void OpenSettings()
     {
         if (_settingsWindow == null || !_settingsWindow.IsLoaded)
