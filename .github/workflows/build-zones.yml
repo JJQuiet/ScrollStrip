@@ -21,6 +21,8 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Publish x64 desktop app
         run: dotnet publish ScrollStrip.csproj -c Release -p:DebugType=None -o publish
+      - name: Test map editing and migration
+        run: ./tools/Test-Zones.ps1
       - name: Build setup
         shell: pwsh
         run: |
