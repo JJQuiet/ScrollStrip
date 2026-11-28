@@ -1,0 +1,35 @@
+name: Build Windows installer
+on:
+  push:
+    branches: [scrollable-targets-win11]
+    paths:
+      - '**.cs'
+      - '**.xaml'
+      - 'ScrollStrip.csproj'
+      - 'installer/**'
+      - '.github/workflows/build-zones.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish x64 desktop app
+        run: dotnet publish ScrollStrip.csproj -c Release -p:DebugType=None -o publish
+      - name: Build setup
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
+          & $compiler /V2 installer/ScrollStrip.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScrollStrip-1.3.0-win-x64
+          path: installer/ScrollStrip-1.3.0-win-x64-Setup.exe
+          if-no-files-found: error
