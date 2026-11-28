@@ -57,10 +57,10 @@ FunctionEnd
 
 Section
   SetOutPath "$INSTDIR\app"
-  File "${PAYLOAD}/ScrollStrip.exe"
-  File "${PAYLOAD}/ScrollStrip.dll"
-  File "${PAYLOAD}/ScrollStrip.deps.json"
-  File "${PAYLOAD}/ScrollStrip.runtimeconfig.json"
+  File "${PAYLOAD}\ScrollStrip.exe"
+  File "${PAYLOAD}\ScrollStrip.dll"
+  File "${PAYLOAD}\ScrollStrip.deps.json"
+  File "${PAYLOAD}\ScrollStrip.runtimeconfig.json"
   ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "DisplayVersion"
   ReadRegStr $1 HKCU "${UNINSTALL_KEY}" "UninstallString"
   ${If} $0 == "1.1.0"
