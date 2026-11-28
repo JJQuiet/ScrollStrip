@@ -41,10 +41,8 @@
                     <StackPanel>
                         <TextBlock Text="选择用途，再在图上拖出矩形。单击可改一格，多次拖画可拼出不规则区域。" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <WrapPanel Margin="0,0,0,7">
-                            <RadioButton Tag="P" Checked="SelectPaint"><Border Background="#E7EAEE" CornerRadius="3" Padding="4,1"><TextBlock Text="移动"/></Border></RadioButton>
-                            <RadioButton Tag="V" IsChecked="True" Checked="SelectPaint"><Border Background="#80C0B5" CornerRadius="3" Padding="4,1"><TextBlock Text="竖滚"/></Border></RadioButton>
-                            <RadioButton Tag="H" Checked="SelectPaint"><Border Background="#ACC3F1" CornerRadius="3" Padding="4,1"><TextBlock Text="横滚"/></Border></RadioButton>
-                            <RadioButton Tag="A" Checked="SelectPaint"><Border Background="#DAB6E7" CornerRadius="3" Padding="4,1"><TextBlock Text="横滑竖滚"/></Border></RadioButton>
+                            <RadioButton Tag="P" Checked="SelectPaint"><Border Background="#E7EAEE" CornerRadius="3" Padding="4,1"><TextBlock Text="移动光标"/></Border></RadioButton>
+                            <RadioButton Tag="V" IsChecked="True" Checked="SelectPaint"><Border Background="#80C0B5" CornerRadius="3" Padding="4,1"><TextBlock Text="竖向滚动"/></Border></RadioButton>
                         </WrapPanel>
                         <Viewbox Stretch="Uniform">
                             <Border BorderBrush="#87919A" BorderThickness="1" ClipToBounds="True">
@@ -69,17 +67,6 @@
                     <StackPanel>
                         <TextBlock Style="{StaticResource ValueLabel}" Text="{Binding AngleDegrees, StringFormat='起手偏角上限　{0}°'}"/>
                         <Slider Minimum="5" Maximum="60" TickFrequency="1" Value="{Binding AngleDegrees}" AutomationProperties.Name="起手偏角"/>
-                        <TextBlock Style="{StaticResource ValueLabel}" Text="{Binding HorizontalScrollSpeedMultiplier, StringFormat='横滚速度　{0:F1}×'}"/>
-                        <Slider Minimum="0.5" Maximum="5" TickFrequency="0.1" Value="{Binding HorizontalScrollSpeedMultiplier}"/>
-                        <CheckBox Content="反转横向滚动方向" IsChecked="{Binding InvertHorizontalScroll}"/>
-                        <TextBlock Style="{StaticResource ValueLabel}" Text="{Binding TopScrollSpeedMultiplier, StringFormat='横滑竖滚速度　{0:F1}×'}"/>
-                        <Slider Minimum="0.5" Maximum="10" TickFrequency="0.1" Value="{Binding TopScrollSpeedMultiplier}"/>
-                        <Expander Header="横滑竖滚防抖与触发距离"><StackPanel>
-                            <TextBlock Text="{Binding TopJitterTolerancePct, StringFormat='防抖范围　{0:F2}%'}"/>
-                            <Slider Minimum="0" Maximum="1" TickFrequency="0.05" Value="{Binding TopJitterTolerancePct}"/>
-                            <TextBlock Text="{Binding TopActivationDistancePct, StringFormat='触发距离　{0:F1}%'}"/>
-                            <Slider Minimum="0" Maximum="3" TickFrequency="0.1" Value="{Binding TopActivationDistancePct}"/>
-                        </StackPanel></Expander>
                         <TextBlock Style="{StaticResource ValueLabel}" Text="{Binding VerticalScrollSpeedMultiplier, StringFormat='竖滚速度　{0:F1}×'}"/>
                         <Slider Minimum="0.5" Maximum="5" TickFrequency="0.1" Value="{Binding VerticalScrollSpeedMultiplier}" AutomationProperties.Name="竖向滚动速度"/>
                         <CheckBox Content="反转竖向滚动方向" IsChecked="{Binding InvertVerticalScroll}"/>

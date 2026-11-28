@@ -26,6 +26,8 @@ public class AppSettings : INotifyPropertyChanged, System.Text.Json.Serializatio
 
     public void EnsureZoneMap()
     {
+        if (ZoneMap is { Length: PadZones.CellCount })
+            ZoneMap = ZoneMap.Replace('H', PadZones.Vertical).Replace('A', PadZones.Vertical);
         if (!PadZones.Valid(ZoneMap)) ZoneMap = PadZones.FromPrevious(this);
     }
     public int AngleDegrees { get => _angleDegrees; set => Set(ref _angleDegrees, Math.Clamp(value, 5, 60)); }

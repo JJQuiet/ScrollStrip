@@ -17,18 +17,15 @@ public sealed class EdgeScrollController : IDisposable
     private ScrollTarget? _inertiaTarget;
     private double _lastNormY;
     private double _lastNormX;
-    private double _topMotionAnchorX;
-    private bool _isVertical;    // true = left, right or top edge (vertical), false = bottom edge (horizontal)
-    private bool _usesHorizontalMotion; // input motion axis is independent of output wheel axis
+
     private double _accumulator;             // fractional scroll units carried between HID events
-    private double _edgeContactDisplacement; // cumulative movement in EdgeContact; tap guard
 
     // Inertia state — _velocity and _inertiaAccumulator are guarded by _inertiaLock.
-    // _inertiaIsVertical is written before the timer starts (write-before-start guarantee).
+
     private readonly object _inertiaLock = new();
     private double _velocity;
     private double _inertiaAccumulator;
-    private bool _inertiaIsVertical;
+
     private System.Timers.Timer? _inertiaTimer;
     private long _inertiaStartedAt; // Stopwatch.GetTimestamp() captured in BeginInertia
 
@@ -117,13 +114,12 @@ public sealed class EdgeScrollController : IDisposable
 
         char zone = PadZones.At(_settings.ZoneMap, contact.NormX, contact.NormY);
         _trackedContactId = contact.ContactId;
-        if (zone == PadZones.Pointer)
+        if (zone != PadZones.Vertical)
         {
             _state = State.Pointer;
             return;
         }
-        _isVertical = zone != PadZones.Horizontal;
-        _usesHorizontalMotion = zone != PadZones.Vertical;
+
         _target = ScrollTarget.AtCursor(_settings.PointerTopHeight, _settings.PointerBottomHeight);
         if (_target == null)
         {
@@ -132,9 +128,9 @@ public sealed class EdgeScrollController : IDisposable
         }
         _lastNormY        = contact.NormY;
         _lastNormX        = contact.NormX;
-        _topMotionAnchorX = contact.NormX;
+
         _accumulator             = 0;
-        _edgeContactDisplacement = 0;
+
         _velocityBuffer.Clear();
         _state            = State.EdgeContact;
 
@@ -149,8 +145,8 @@ public sealed class EdgeScrollController : IDisposable
             double dx = Math.Abs(contact.NormX - _lastNormX);
             double dy = Math.Abs(contact.NormY - _lastNormY);
             dx *= contact.WidthToHeight;
-            double along = _usesHorizontalMotion ? dx : dy;
-            double across = _usesHorizontalMotion ? dy : dx;
+            double along = dy;
+            double across = dx;
             if (Math.Max(along, across) < 0.01) return;
             if (across > along * Math.Tan(_settings.AngleDegrees * Math.PI / 180))
             {
@@ -162,9 +158,7 @@ public sealed class EdgeScrollController : IDisposable
             _directionConfirmed = true;
         }
 
-        double delta = _usesHorizontalMotion
-            ? _lastNormX - contact.NormX
-            : _lastNormY - contact.NormY;
+        double delta = _lastNormY - contact.NormY;
 
         _lastNormY = contact.NormY;
         _lastNormX = contact.NormX;
@@ -177,27 +171,9 @@ public sealed class EdgeScrollController : IDisposable
             return;
         }
 
-        bool isTopGesture = _isVertical && _usesHorizontalMotion;
-        if (isTopGesture)
-        {
-            // A positional dead band suppresses oscillating rest noise without losing slow swipes.
-            // Follow only movement beyond the band, so crossing it produces no catch-up jump.
-            double tolerance = _settings.TopJitterTolerancePct / 100.0;
-            double displacement = _topMotionAnchorX - contact.NormX;
-            if (Math.Abs(displacement) <= tolerance)
-                delta = 0;
-            else
-            {
-                double margin = Math.CopySign(tolerance, displacement);
-                delta = displacement - margin;
-                _topMotionAnchorX = contact.NormX + margin;
-            }
-        }
-        double activationThreshold = isTopGesture
-            ? _settings.TopActivationDistancePct / 100.0 : 0;
         long now = Stopwatch.GetTimestamp();
         // Stationary reports must age out movement and lower the release velocity.
-        if (delta == 0 || (!isTopGesture && Math.Abs(delta) < 0.0005))
+        if (Math.Abs(delta) < 0.0005)
         {
             if (_state == State.Scrolling)
             {
@@ -209,15 +185,12 @@ public sealed class EdgeScrollController : IDisposable
 
         if (_state == State.EdgeContact)
         {
-            _edgeContactDisplacement += Math.Abs(delta);
-            if (isTopGesture && _edgeContactDisplacement < activationThreshold) return;
+
             if (_settings.LockCursorDuringScroll) _cursorLocked = LockCursor();
         }
         _state = State.Scrolling;
 
-        double speed = !_isVertical ? _settings.HorizontalScrollSpeedMultiplier
-            : _usesHorizontalMotion ? _settings.TopScrollSpeedMultiplier
-            : _settings.VerticalScrollSpeedMultiplier;
+        double speed = _settings.VerticalScrollSpeedMultiplier;
         double scaled = delta * 2000.0 * speed;
         _accumulator += scaled;
 
@@ -228,10 +201,9 @@ public sealed class EdgeScrollController : IDisposable
         if (amount == 0) return;
         _accumulator -= amount;
 
-        if (_isVertical  && _settings.InvertVerticalScroll)   amount = -amount;
-        if (!_isVertical && _settings.InvertHorizontalScroll) amount = -amount;
+        if (_settings.InvertVerticalScroll) amount = -amount;
 
-        SendScrollEvent(amount, _isVertical);
+        SendScrollEvent(amount);
     }
 
     private void TrimVelocityBuffer(long now)
@@ -276,7 +248,6 @@ public sealed class EdgeScrollController : IDisposable
             _inertiaTimer?.Dispose();
             _velocity = launchVelocity;
             _inertiaAccumulator = 0;
-            _inertiaIsVertical = _isVertical;
             _inertiaTarget = target;
             _inertiaTimer = new System.Timers.Timer(16) { AutoReset = true };
             _inertiaTimer.Elapsed += OnInertiaTimerElapsed;
@@ -317,13 +288,13 @@ public sealed class EdgeScrollController : IDisposable
             if (amount == 0) return;
             _inertiaAccumulator -= amount;
 
-            if (_inertiaIsVertical ? _settings.InvertVerticalScroll : _settings.InvertHorizontalScroll)
+            if (_settings.InvertVerticalScroll)
                 amount = -amount;
-            SendScrollEvent(amount, _inertiaIsVertical);
+            SendScrollEvent(amount);
         }
     }
 
-    private static void SendScrollEvent(int wheelAmount, bool vertical)
+    private static void SendScrollEvent(int wheelAmount)
     {
         var input = new INPUT
         {
@@ -331,7 +302,7 @@ public sealed class EdgeScrollController : IDisposable
             mi   = new MOUSEINPUT
             {
                 mouseData = (uint)wheelAmount,
-                dwFlags   = vertical ? MOUSEEVENTF_WHEEL : MOUSEEVENTF_HWHEEL,
+                dwFlags   = MOUSEEVENTF_WHEEL,
             }
         };
         SendInput(1, [input], Marshal.SizeOf<INPUT>());

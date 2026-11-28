@@ -1,6 +1,6 @@
 # ScrollStrip
 
-Paint a map of your Windows precision touchpad. The finger's starting cell selects pointer motion, vertical scrolling, horizontal scrolling, or sideways motion controlling vertical scrolling.
+Paint a map of your Windows precision touchpad. The finger's starting cell selects pointer motion or vertical scrolling with an up/down swipe.
 
 > **Why?** Windows only supports edge scrolling for legacy (non-precision) touchpads via a driver shim. Modern precision touchpads expose a raw HID interface with no built-in edge-scroll support. ScrollStrip fills that gap without touching driver settings.
 
@@ -11,8 +11,8 @@ Paint a map of your Windows precision touchpad. The finger's starting cell selec
 
 - **Editable start areas** — click a cell or drag a rectangle in the 40 × 24 map. Paint more rectangles to extend, split, or erase a region. Undo reverts the last edit.
 - **Momentum / inertia** — flick and the page keeps coasting; adjustable strength (1–10)
-- **Per-axis speed multiplier** — independent speed control for vertical and horizontal
-- **Invert scroll direction** — per axis
+- **Scroll speed** — adjustable vertical speed multiplier
+- **Invert scroll direction**
 - **Pointer-only areas**: the taskbar, desktop, non-client window frame, and adjustable strips at the top and bottom of each window client area (defaults: 88 and 24 DPI-scaled units). The rest accepts the configured scroll gesture, including nested chat and PDF panes. Content is selected by window geometry at touchdown without querying accessibility providers.
 - **Cursor lock** — optionally locks the pointer in place while scrolling so it doesn't drift
 - **Run at startup** — registers itself in `HKCU\...\Run` on request

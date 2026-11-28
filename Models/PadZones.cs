@@ -3,10 +3,10 @@ namespace ScrollStrip;
 internal static class PadZones
 {
     internal const int Columns = 40, Rows = 24, CellCount = Columns * Rows;
-    internal const char Pointer = 'P', Vertical = 'V', Horizontal = 'H', AcrossVertical = 'A';
+    internal const char Pointer = 'P', Vertical = 'V';
 
     internal static bool Valid(string? map) => map is { Length: CellCount }
-        && map.All(c => c is Pointer or Vertical or Horizontal or AcrossVertical);
+        && map.All(c => c is Pointer or Vertical);
 
     internal static int Cell(double position, int count) =>
         Math.Min(count - 1, (int)(Math.Clamp(position, 0, 1) * count));
@@ -26,10 +26,10 @@ internal static class PadZones
             double x = (column + 0.5) / Columns, y = (row + 0.5) / Rows;
             char kind = Pointer;
             if (settings.WholePad) kind = Vertical;
-            else if (settings.TopEdgeEnabled && y <= settings.TopEdgeHeightPct / 100.0) kind = AcrossVertical;
+            else if (settings.TopEdgeEnabled && y <= settings.TopEdgeHeightPct / 100.0) kind = Vertical;
             else if ((settings.LeftEdgeEnabled && x <= settings.RightEdgeWidthPct / 100.0) ||
                      (settings.RightEdgeEnabled && x >= 1 - settings.RightEdgeWidthPct / 100.0)) kind = Vertical;
-            else if (settings.BottomEdgeEnabled && y >= 1 - settings.BottomEdgeHeightPct / 100.0) kind = Horizontal;
+            else if (settings.BottomEdgeEnabled && y >= 1 - settings.BottomEdgeHeightPct / 100.0) kind = Vertical;
             cells[row * Columns + column] = kind;
         }
         return new string(cells);

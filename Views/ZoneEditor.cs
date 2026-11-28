@@ -13,8 +13,6 @@ public sealed class ZoneEditor : FrameworkElement
     internal char PaintKind { get; set; } = PadZones.Vertical;
     private static readonly Brush PointerBrush = Paint(0xE7, 0xEA, 0xEE);
     private static readonly Brush VerticalBrush = Paint(0x80, 0xC0, 0xB5);
-    private static readonly Brush HorizontalBrush = Paint(0xAC, 0xC3, 0xF1);
-    private static readonly Brush AcrossBrush = Paint(0xDA, 0xB6, 0xE7);
     private static readonly Pen GridPen = new(Paint(0xF7, 0xF9, 0xFA), 0.55);
     private readonly Stack<string> _undo = new();
     private (int X, int Y) _start, _end;
@@ -41,8 +39,7 @@ public sealed class ZoneEditor : FrameworkElement
         {
             Brush brush = map[y * PadZones.Columns + x] switch
             {
-                PadZones.Vertical => VerticalBrush, PadZones.Horizontal => HorizontalBrush,
-                PadZones.AcrossVertical => AcrossBrush, _ => PointerBrush
+                PadZones.Vertical => VerticalBrush, _ => PointerBrush
             };
             dc.DrawRectangle(brush, GridPen, new Rect(x*w, y*h, w, h));
         }

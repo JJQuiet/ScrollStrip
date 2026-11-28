@@ -29,12 +29,12 @@ jobs:
           $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
           $payload = (Resolve-Path publish).Path
-          $output = Join-Path $PWD 'installer\ScrollStrip-1.3.0-win-x64-Setup.exe'
+          $output = Join-Path $PWD 'installer\ScrollStrip-1.3.1-win-x64-Setup.exe'
           Get-ChildItem $payload
           & $compiler /V2 "/DPAYLOAD=$payload" "/DOUTPUT=$output" (Resolve-Path installer/ScrollStrip.nsi).Path
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: ScrollStrip-1.3.0-win-x64
-          path: installer/ScrollStrip-1.3.0-win-x64-Setup.exe
+          name: ScrollStrip-1.3.1-win-x64
+          path: installer/ScrollStrip-1.3.1-win-x64-Setup.exe
           if-no-files-found: error
